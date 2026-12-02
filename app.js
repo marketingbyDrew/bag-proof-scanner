@@ -60,7 +60,14 @@ async function run(file) {
   REPORT = { file: file.name, bagCode, region, ads: [], started: Date.now() };
 
   status("Reading PDF", 0.02);
-  const pdf = await pdfjsLib.getDocument({ data: await file.arrayBuffer() }).promise;
+  let buf;
+  try {
+    buf = await file.arrayBuffer();
+  } catch {
+    status("Couldn't open that file. Drag it in again from File Explorer (not from a browser tab or the downloads bar).", 0);
+    return;
+  }
+  const pdf = await pdfjsLib.getDocument({ data: buf }).promise;
   const page = await pdf.getPage(1);
   const ads = await findAds(page);
   if (!ads.length) {
