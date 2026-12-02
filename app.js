@@ -5,7 +5,7 @@ pdfjsLib.GlobalWorkerOptions.workerSrc = "./vendor/pdf.worker.min.mjs";
 
 // ---------- settings ----------
 // Paste your Cloudflare Worker URL here once it's deployed, or set it in the page settings.
-const DEFAULT_FETCHER = "";
+const DEFAULT_FETCHER = "https://bag-scanner.andrewroberts.workers.dev/";
 const MIN_PT = 10;
 const MIN_QR_IN = 0.8;
 const OCR_DPI = 250;

@@ -19,7 +19,7 @@ Browsers block pages from reading other websites, so the scanner uses a tiny fre
 1. Sign up free at dash.cloudflare.com.
 2. Go to Workers & Pages, then Create, then Create Worker. Name it `bag-scanner` and click Deploy.
 3. Click Edit code, delete what's there, paste in everything from `worker/worker.js`, and click Deploy.
-4. Copy the worker's address (like `https://bag-scanner.yourname.workers.dev`).
+4. Copy the worker's address (this one is `https://bag-scanner.andrewroberts.workers.dev`).
 5. Paste it into `DEFAULT_FETCHER` at the top of `app.js` so it's on for everyone. Anyone can also paste it under Settings on the page.
 
 The free plan covers 100,000 requests a day. One bag uses about 30 to 60.
