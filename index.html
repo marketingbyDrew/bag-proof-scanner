@@ -1,0 +1,75 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Bag proof scanner</title>
+<link rel="icon" href="data:,">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header class="top">
+  <div class="wrap">
+    <p class="kicker">BagVertising · machine proofread</p>
+    <h1>Bag proof scanner</h1>
+    <p class="lede">The second pass after a human proofread. Drop in the bag layout PDF (the _CC file) and it checks every ad.</p>
+  </div>
+</header>
+
+<main class="wrap">
+  <section id="drop" tabindex="0" role="button" aria-label="Choose a bag PDF">
+    <input id="file" type="file" accept="application/pdf" hidden>
+    <strong>Drop the bag PDF here</strong>
+    <span>or click to choose a file. Nothing is uploaded; it all runs in your browser.</span>
+  </section>
+
+  <section id="progress" hidden>
+    <div class="track"><div id="bar"></div></div>
+    <p id="status">Starting</p>
+  </section>
+
+  <section id="summary" hidden>
+    <div class="sum-head">
+      <div>
+        <h2 id="sum-code"></h2>
+        <p id="sum-meta" class="muted"></p>
+      </div>
+      <button id="copy" type="button">Copy report</button>
+    </div>
+    <div class="counts">
+      <div class="count fix"><b id="n-fix">0</b><span>to fix</span></div>
+      <div class="count check"><b id="n-check">0</b><span>to check</span></div>
+      <div class="count ok"><b id="n-ok">0</b><span>passed</span></div>
+    </div>
+  </section>
+
+  <section id="results"></section>
+
+  <details class="about">
+    <summary>What it checks</summary>
+    <ul>
+      <li>Phone area codes against the bag's province or state (from the file name)</li>
+      <li>Website loads, and matches the email domain</li>
+      <li>Phone, email and address appear on the client's own site</li>
+      <li>QR codes scan, land somewhere live, and are at least 0.8"</li>
+      <li>Type under 10pt (estimated from the proof, so treat ~10pt as borderline)</li>
+      <li>Expired dates, time-limited promos, and claims based on a period that hasn't ended</li>
+      <li>Possible typos</li>
+    </ul>
+    <p class="muted">It won't catch everything a person would, and a person won't catch everything it does. Use both.</p>
+  </details>
+
+  <details class="about">
+    <summary>Settings</summary>
+    <label for="fetcher">Website fetcher URL</label>
+    <input id="fetcher" type="url" placeholder="https://bag-scanner.yourname.workers.dev" spellcheck="false">
+    <p><span id="fetcher-state" class="pill"></span></p>
+  </details>
+</main>
+
+<script src="vendor/jsQR.js"></script>
+<script src="vendor/typo.js"></script>
+<script src="vendor/tess/tesseract.min.js"></script>
+<script type="module" src="app.js"></script>
+</body>
+</html>
