@@ -1,0 +1,213 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Bag Photo Combiner</title>
+<link rel="icon" href="favicon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="icon-180.png">
+<style>
+  :root{--ink:#17201a;--mute:#5d6a61;--line:#d9dfd9;--bg:#f4f6f3;--card:#fff;--accent:#2f7d32;--accent-d:#1f5a23}
+  *{box-sizing:border-box}
+  body{margin:0;font:15px/1.45 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;color:var(--ink);background:var(--bg)}
+  main{max-width:1100px;margin:0 auto;padding:28px 20px 48px}
+  h1{font-size:28px;margin:0 0 4px;letter-spacing:-.01em;display:flex;align-items:center;gap:12px}
+  .sub{color:var(--mute);margin:0 0 22px}
+  #drop{border:2px dashed #a9b8ab;border-radius:14px;background:var(--card);padding:38px 20px;text-align:center;cursor:pointer;transition:.15s}
+  #drop.over{border-color:var(--accent);background:#eef6ee}
+  #drop b{display:block;font-size:20px;margin-bottom:4px}
+  #drop span{color:var(--mute)}
+  .hide{display:none!important}
+  .panels{display:grid;grid-template-columns:1fr 1fr;gap:16px;margin-top:20px}
+  .panel{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:12px}
+  .panel h2{font-size:14px;margin:0 0 8px;display:flex;justify-content:space-between;color:var(--mute);font-weight:600}
+  .stage{position:relative;user-select:none;touch-action:none}
+  .stage img{display:block;width:100%;height:auto;border-radius:6px}
+  .crop{position:absolute;border:2px solid #fff;box-shadow:0 0 0 9999px rgba(0,0,0,.45);cursor:move;border-radius:2px}
+  .stage{overflow:hidden;border-radius:6px}
+  .controls{display:flex;flex-wrap:wrap;gap:18px 28px;align-items:center;background:var(--card);border:1px solid var(--line);border-radius:12px;padding:14px 16px;margin-top:16px}
+  .controls label{display:flex;align-items:center;gap:10px;font-size:14px;color:var(--mute)}
+  .controls input[type=range]{width:150px;accent-color:var(--accent)}
+  .controls output{min-width:34px;color:var(--ink);font-variant-numeric:tabular-nums}
+  button{font:inherit;border:1px solid var(--line);background:#fff;border-radius:8px;padding:8px 14px;cursor:pointer}
+  button:hover{border-color:#9aa79c}
+  .result{margin-top:16px;background:var(--card);border:1px solid var(--line);border-radius:12px;padding:12px}
+  .result canvas{width:100%;height:auto;display:block;border-radius:6px}
+  .bar{display:flex;justify-content:space-between;align-items:center;gap:12px;margin-top:12px;flex-wrap:wrap}
+  .meta{color:var(--mute);font-size:14px}
+  .meta strong{color:var(--ink)}
+  #dl{background:var(--accent);border-color:var(--accent);color:#fff;font-weight:600;padding:11px 22px;font-size:16px}
+  #dl:hover{background:var(--accent-d)}
+  .tip{color:var(--mute);font-size:13px;margin-top:10px}
+  @media(max-width:700px){.panels{grid-template-columns:1fr}}
+</style>
+</head>
+<body>
+<main>
+  <h1><img src="favicon.svg" alt="" width="34" height="34"> Bag Photo Combiner</h1>
+  <p class="sub">Drop the front and back bag photos. It crops, brightens, boosts colour and joins them into one JPEG under 2 MB.</p>
+
+  <div id="drop">
+    <b>Drop 2 bag photos here</b>
+    <span>or click to choose files</span>
+    <input id="file" type="file" accept="image/*" multiple class="hide">
+  </div>
+
+  <div id="work" class="hide">
+    <div class="panels">
+      <div class="panel"><h2><span>Left</span><span id="n0"></span></h2><div class="stage" id="s0"></div></div>
+      <div class="panel"><h2><span>Right</span><span id="n1"></span></h2><div class="stage" id="s1"></div></div>
+    </div>
+
+    <div class="controls">
+      <label>Crop size <input id="zoom" type="range" min="0.45" max="0.95" step="0.01" value="0.64"><output id="zoomO"></output></label>
+      <label>Brightness <input id="bright" type="range" min="0" max="40" step="1" value="18"><output id="brightO"></output></label>
+      <label>Saturation <input id="sat" type="range" min="0" max="60" step="1" value="22"><output id="satO"></output></label>
+      <button id="swap">Swap left / right</button>
+      <button id="reset">Reset</button>
+      <button id="again">Start over</button>
+    </div>
+    <p class="tip">Drag the white box on either photo to move the crop.</p>
+
+    <div class="result">
+      <canvas id="out"></canvas>
+      <div class="bar">
+        <div class="meta" id="meta">Processing...</div>
+        <button id="dl">Download JPEG</button>
+      </div>
+    </div>
+  </div>
+</main>
+
+<script>
+const MAX_BYTES = 1.95 * 1024 * 1024;   // stay safely under 2 MB
+const OUT_H = 1600;                      // height of each half in the final image
+const ASPECT = 1.05;                     // crop width / height (matches the usual bag crop)
+const DEF = {zoom:0.64, top:0.229, bright:18, sat:22};
+
+const $ = id => document.getElementById(id);
+let imgs = [], crops = [], blobUrl = null, outBlob = null, outName = 'bag-photos.jpg', timer = null;
+
+$('drop').onclick = () => $('file').click();
+$('file').onchange = e => load([...e.target.files]);
+['dragenter','dragover'].forEach(t => $('drop').addEventListener(t, e => {e.preventDefault(); $('drop').classList.add('over');}));
+['dragleave','drop'].forEach(t => $('drop').addEventListener(t, e => {e.preventDefault(); $('drop').classList.remove('over');}));
+$('drop').addEventListener('drop', e => load([...e.dataTransfer.files]));
+document.addEventListener('dragover', e => e.preventDefault());
+document.addEventListener('drop', e => { e.preventDefault(); if (!$('work').classList.contains('hide')) load([...e.dataTransfer.files]); });
+
+function order(files){
+  const rank = f => /front/i.test(f.name) ? 0 : /back/i.test(f.name) ? 1 : 0.5;
+  return files.sort((a,b) => rank(a) - rank(b) || a.name.localeCompare(b.name, undefined, {numeric:true}));
+}
+
+async function load(files){
+  files = files.filter(f => f.type.startsWith('image/'));
+  if (files.length !== 2){ alert('Please drop exactly 2 photos (front and back).'); return; }
+  files = order(files);
+  imgs = await Promise.all(files.map(f => new Promise((res, rej) => {
+    const i = new Image(); i.onload = () => res(i); i.onerror = rej; i.src = URL.createObjectURL(f); i._name = f.name;
+  })));
+  const base = files[0].name.replace(/\.[^.]+$/, '').replace(/[ _-]*(front|back)[ _-]*(panel)?/ig, '').replace(/[ _-]+$/, '');
+  outName = (base || 'bag-photos') + ' - Combined.jpg';
+  crops = imgs.map(() => ({cx:0.5, top:DEF.top}));
+  $('drop').classList.add('hide'); $('work').classList.remove('hide');
+  build(); render();
+}
+
+function cropRect(i){
+  const im = imgs[i], W = im.naturalWidth, H = im.naturalHeight;
+  let h = +$('zoom').value * H, w = h * ASPECT;
+  if (w > W){ w = W; h = w / ASPECT; }
+  let x = crops[i].cx * W - w/2, y = crops[i].top * H;
+  x = Math.max(0, Math.min(W - w, x)); y = Math.max(0, Math.min(H - h, y));
+  return {x, y, w, h, W, H};
+}
+
+function build(){
+  [0,1].forEach(i => {
+    const s = $('s'+i); s.innerHTML = '';
+    s.appendChild(imgs[i]); imgs[i].draggable = false;
+    const box = document.createElement('div'); box.className = 'crop'; s.appendChild(box);
+    $('n'+i).textContent = imgs[i]._name;
+    let start = null;
+    box.onpointerdown = e => { box.setPointerCapture(e.pointerId); const r = cropRect(i); start = {x:e.clientX, y:e.clientY, cx:(r.x + r.w/2)/r.W, top:r.y/r.H}; };
+    box.onpointermove = e => {
+      if (!start) return;
+      const k = imgs[i].naturalWidth / s.clientWidth;
+      const r = cropRect(i);
+      crops[i].cx = start.cx + (e.clientX - start.x) * k / r.W;
+      crops[i].top = start.top + (e.clientY - start.y) * k / r.H;
+      const c = cropRect(i); crops[i].cx = (c.x + c.w/2)/c.W; crops[i].top = c.y/c.H;   // clamp
+      place(i); schedule();
+    };
+    box.onpointerup = () => start = null;
+  });
+  [0,1].forEach(place);
+}
+
+function place(i){
+  const s = $('s'+i), box = s.querySelector('.crop'); if (!box) return;
+  const r = cropRect(i), k = s.clientWidth / r.W;
+  Object.assign(box.style, {left:r.x*k+'px', top:r.y*k+'px', width:r.w*k+'px', height:r.h*k+'px'});
+}
+window.addEventListener('resize', () => imgs.length && [0,1].forEach(place));
+
+function labels(){
+  $('zoomO').textContent = Math.round($('zoom').value*100) + '%';
+  $('brightO').textContent = '+' + $('bright').value;
+  $('satO').textContent = '+' + $('sat').value;
+}
+['zoom','bright','sat'].forEach(id => $(id).oninput = () => { labels(); if (id==='zoom') [0,1].forEach(place); schedule(); });
+$('swap').onclick = () => { imgs.reverse(); crops.reverse(); build(); render(); };
+$('reset').onclick = () => { $('zoom').value = DEF.zoom; $('bright').value = DEF.bright; $('sat').value = DEF.sat; crops = imgs.map(() => ({cx:0.5, top:DEF.top})); labels(); [0,1].forEach(place); render(); };
+$('again').onclick = () => location.reload();
+labels();
+
+function schedule(){ clearTimeout(timer); $('meta').textContent = 'Processing...'; timer = setTimeout(render, 250); }
+
+function adjust(ctx, w, h){
+  const d = ctx.getImageData(0, 0, w, h), p = d.data;
+  const white = 255 - (+$('bright').value / 40) * 80;      // levels white point (255 = none, ~210 default)
+  const sat = 1 + (+$('sat').value) / 100;
+  const lut = new Uint8ClampedArray(256);
+  for (let v = 0; v < 256; v++) lut[v] = Math.round(v * 255 / white);
+  for (let j = 0; j < p.length; j += 4){
+    const r = lut[p[j]], g = lut[p[j+1]], b = lut[p[j+2]];
+    const y = 0.299*r + 0.587*g + 0.114*b;
+    p[j] = y + (r - y)*sat; p[j+1] = y + (g - y)*sat; p[j+2] = y + (b - y)*sat;
+  }
+  ctx.putImageData(d, 0, 0);
+}
+
+const toBlob = (c, q) => new Promise(r => c.toBlob(r, 'image/jpeg', q));
+
+async function render(){
+  if (imgs.length !== 2) return;
+  const rs = [0,1].map(cropRect);
+  let H = OUT_H, blob = null, q = 0.9, c;
+  for (let tries = 0; tries < 12; tries++){
+    const ws = rs.map(r => Math.round(r.w * H / r.h));
+    c = document.createElement('canvas'); c.width = ws[0] + ws[1]; c.height = H;
+    const ctx = c.getContext('2d', {willReadFrequently:true});
+    ctx.imageSmoothingQuality = 'high';
+    rs.forEach((r, i) => ctx.drawImage(imgs[i], r.x, r.y, r.w, r.h, i ? ws[0] : 0, 0, ws[i], H));
+    adjust(ctx, c.width, H);
+    // step quality down first, then size, until it fits
+    for (q = 0.9; q >= 0.6; q -= 0.05){ blob = await toBlob(c, q); if (blob.size <= MAX_BYTES) break; }
+    if (blob.size <= MAX_BYTES) break;
+    H = Math.round(H * 0.85);
+  }
+  outBlob = blob;
+  const view = $('out'); view.width = c.width; view.height = c.height; view.getContext('2d').drawImage(c, 0, 0);
+  if (blobUrl) URL.revokeObjectURL(blobUrl); blobUrl = URL.createObjectURL(blob);
+  $('meta').innerHTML = `<strong>${(blob.size/1024/1024).toFixed(2)} MB</strong> &nbsp;·&nbsp; ${c.width} × ${c.height}px &nbsp;·&nbsp; ${outName}`;
+}
+
+$('dl').onclick = () => {
+  if (!outBlob) return;
+  const a = document.createElement('a'); a.href = blobUrl; a.download = outName; a.click();
+};
+</script>
+</body>
+</html>
